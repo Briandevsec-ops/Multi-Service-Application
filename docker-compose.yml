@@ -1,0 +1,232 @@
+version: '3.9'
+
+services:
+  # Nginx Reverse Proxy
+  proxy:
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
+    container_name: multi-proxy
+    ports:
+      - "80:80"
+      - "9090:9090"
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    volumes:
+      - nginx_logs:/var/log/nginx
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+    networks:
+      - app-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        labels: "service=proxy"
+
+  # React Frontend Service
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      cache_from:
+        - node:18-alpine
+        - nginx:alpine
+    container_name: multi-web
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - web_logs:/var/log/nginx
+    networks:
+      - app-network
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        labels: "service=web"
+
+  # Node.js Express API Service
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: multi-api
+    ports:
+      - "5000:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+    environment:
+      - NODE_ENV=production
+      - PORT=5000
+      - MONGODB_URI=mongodb://db:27017/app
+      - REDIS_HOST=cache
+      - REDIS_PORT=6379
+    volumes:
+      - api_logs:/var/log/app
+    networks:
+      - app-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        labels: "service=api"
+
+  # MongoDB Database Service
+  db:
+    image: mongo:latest
+    container_name: multi-db
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=admin
+      - MONGO_INITDB_ROOT_PASSWORD_FILE=/run/secrets/db_password
+      - MONGO_INITDB_DATABASE=app
+    secrets:
+      - db_password
+    volumes:
+      - db_data:/data/db
+      - db_config:/data/configdb
+      - db_logs:/var/log/mongodb
+      - ./init-db.js:/docker-entrypoint-initdb.d/init.js:ro
+    networks:
+      - app-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        labels: "service=db"
+
+  # Redis Cache Service
+  cache:
+    image: redis:7-alpine
+    container_name: multi-cache
+    ports:
+      - "6379:6379"
+    command: redis-server --requirepass --loglevel verbose
+    volumes:
+      - cache_data:/data
+      - cache_logs:/var/log/redis
+    networks:
+      - app-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        labels: "service=cache"
+
+# Volumes for persistent data storage
+volumes:
+  db_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./volumes/db_data
+  db_config:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./volumes/db_config
+  cache_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./volumes/cache_data
+  api_logs:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./logs/api
+  web_logs:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./logs/web
+  nginx_logs:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./logs/nginx
+  db_logs:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./logs/db
+  cache_logs:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./logs/cache
+
+# Networks for service communication
+networks:
+  app-network:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-app-network
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+# Docker secrets for sensitive data
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt

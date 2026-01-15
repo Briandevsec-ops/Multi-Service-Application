@@ -1,0 +1,23 @@
+# Shared logging and monitoring base image
+FROM alpine:latest
+
+LABEL maintainer="docker-team"
+LABEL description="Custom Alpine base with logging and monitoring tools"
+
+RUN apk add --no-cache \
+    curl \
+    wget \
+    ca-certificates \
+    tzdata \
+    bash
+
+WORKDIR /app
+
+# Create standard logging directories
+RUN mkdir -p /var/log/app && \
+    chmod 777 /var/log/app
+
+ENV TZ=UTC
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost/health || exit 1

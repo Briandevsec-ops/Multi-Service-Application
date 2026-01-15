@@ -1,0 +1,41 @@
+# Custom React/Node build base image for frontend
+FROM node:18-alpine AS base
+
+LABEL maintainer="docker-team"
+LABEL description="Custom Node.js base image for React builds"
+
+# Install build essentials
+RUN apk add --no-cache \
+    python3 \
+    make \
+    g++ \
+    ca-certificates
+
+WORKDIR /app
+
+ENV NODE_ENV=development
+ENV npm_config_update_notifier=false
+
+# Frontend production base
+FROM nginx:alpine AS frontend
+
+LABEL maintainer="docker-team"
+LABEL description="Custom Nginx base image for serving React applications"
+
+# Install additional tools
+RUN apk add --no-cache \
+    curl \
+    ca-certificates
+
+# Create logging directory
+RUN mkdir -p /var/log/nginx && \
+    touch /var/log/nginx/access.log /var/log/nginx/error.log && \
+    chmod 755 /var/log/nginx
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:3000/health || exit 1
+
+EXPOSE 3000
+
+CMD ["nginx", "-g", "daemon off;"]

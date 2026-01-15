@@ -1,0 +1,58 @@
+# Dependencies
+node_modules/
+package-lock.json
+yarn.lock
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Docker
+docker-compose.override.yml
+.dockerignore
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.sublime-project
+.sublime-workspace
+
+# Volumes and data (Docker persistent storage)
+volumes/
+db_data/
+cache_data/
+data/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+
+# Secrets (keep safe!)
+secrets/db_password.txt
+.env*.local
+
+# Temporary files
+*.tmp
+*.bak
